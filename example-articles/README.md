@@ -14,6 +14,8 @@ Scripts that create **one article** in NewMoon's Directus (translations, feature
 | `lib/helpers.js`             | `**importArticle(payload)`** — Directus create/update, uploads, blocks, advanced rows.                                               |
 | `../utils/write-log.js`      | `**writeImportLog(dir, prefix, records)`** — timestamped JSON array (import scripts import this from the repo `utils/` folder).      |
 | `remove.articles.js`         | Deletes every article `id` listed in a snapshot JSON **array**; cleans some junction rows first.                                     |
+| `attachments/`               | Sample images for demos (featured image, blocks, gallery).                                                                           |
+| `files/`                     | Sample document attachments for advanced demo (e.g. `.docx`, `.xlsx`).                                                               |
 | `import-logs/`               | Generated snapshots (often gitignored).                                                                                              |
 
 
@@ -36,14 +38,14 @@ Run commands from the **repository root** (`newmoon-importers/`) unless you adju
   - Translations collection on `info_card_types` with relation `one_field: "translations"` — required if you use `match_translation`, `type_translations`, or rely on the default “sync from `match_translation`” behavior (one row per locale is created/updated by `languages_code`)
   - `info_cards` + `info_cards_translations` (both required for info cards to be created)
 - **Block collections** must be allowed on `articles_content_blocks.item` (M2A) for each block `type` you use. NewMoon currently allows more block types than this importer implements (see [Content blocks](#content-blocks-content_blocks) below).
-- **Local files** for any `*_path` you reference (e.g. under `example-articles/attachments/`).
+- **Local files** for any `*_path` you reference (e.g. under `example-articles/attachments/` or `example-articles/files/`).
 - **Languages** configured in Directus (`languages` collection). Current instance: `en`, `hy`, `ru`.
 
 ---
 
 ## Current NewMoon schema (Directus)
 
-The tables below reflect a live schema snapshot from a connected NewMoon Directus instance. UUIDs are **examples from that instance** — copy ids from your own CMS when importing elsewhere.
+The tables below reflect a live schema snapshot from a connected NewMoon Directus instance. UUIDs are **examples from that instance** — copy ids from your own CMS when importing elsewhere. Demo scripts already use local ids; replace them before pointing at another environment.
 
 ### CMS validation (article create)
 
@@ -56,20 +58,22 @@ NewMoon runs hooks on `articles` create. The importer must satisfy:
 
 Categories and content blocks are still linked **after** create.
 
-### Reference UUIDs (example instance)
+Other hooks (examples): `block_video` needs `video_url` on at least one translation on create; `file_attachments_translations` needs per-locale `file` (not only `file_name`) for the CMS UI to expose the download.
+
+### Reference UUIDs (local demo instance)
 
 
 | Resource | UUID | Notes |
 | -------- | ---- | ----- |
-| **Site** | `482f805c-9954-420d-926a-572b3a565440` | `Default Site` (`localhost`) |
-| **Content type** | `22c336b3-7f79-4d5c-829d-808ab20efb85` | `[seed_v2] Announcements` — `import-article-basic.js` |
-| **Content type** | `3b5010f1-099f-48b5-9514-6ec2169b082a` | `[seed_v2] Updates` |
-| **Content type** | `61f12610-0603-4da4-948a-2da92f053410` | `Blog` — `import-article-advanced.js` |
-| **Content type** | `62a23e77-56f9-449b-8aa1-c18986f98925` | `[seed_v2] Guides` |
-| **Category** | `f1638ebf-f612-4b02-b5e6-4e85475a18e7` | Demo basic import |
-| **Category** | `540e771c-df83-42cd-8105-1208871f85bc` | Demo basic import |
-| **Category** | `a65bd253-8667-4b88-913d-010ecd11fbdf` | |
-| **Category** | `c01a8c1d-31ed-4f93-9a8c-9fa6a938e69a` | |
+| **Site** | `ce7bd94f-e9b0-4f94-935a-717620a56e3f` | `Default Site` (`localhost`) — both demos |
+| **Content type** | `f6db1501-44a3-4981-a41e-7706ee7e6460` | `News` — `import-article-basic.js` |
+| **Content type** | `77b0bfab-f7de-40f5-b1ee-eab71a2f8597` | `Blog` — `import-article-advanced.js` |
+| **Content type** | `512772c8-33dc-4a2a-ba13-6bde938932f6` | `Laws` |
+| **Content type** | `31858c95-3c14-43a2-bd1c-c8deb4eebdcf` | `Reports` |
+| **Category** | `64ab9b5a-c908-427b-b23a-4545b5b06f08` | Demo import |
+| **Category** | `ef87ec89-d3fc-4071-8474-e62d254b2b7c` | Demo import |
+| **Category** | `3c2a09d4-525f-466a-b1a2-0ec85d679778` | |
+| **Category** | `c0ec4849-a03f-4103-81ca-8d90b5fbc351` | |
 
 ### `articles` (writable fields)
 
@@ -194,8 +198,165 @@ Returns `Promise<string>` — absolute path of the file written.
 
 ## Article payload structure
 
-Top-level object passed to `importArticle`:
+Top-level object passed to `importArticle`. Full runnable copies live in:
 
+- **Basic:** [`import-article-basic.js`](./import-article-basic.js)
+- **Advanced (attachments):** [`import-article-advanced.js`](./import-article-advanced.js)
+
+### Demo payload (`layout: 'basic'`)
+
+Shape used by `import-article-basic.js` (replace UUIDs for your instance):
+
+```js
+{
+  content_type: 'f6db1501-44a3-4981-a41e-7706ee7e6460', // News
+  status: 'published',
+  layout: 'basic',
+  date_created: '2026-03-31T12:00:00.000Z',
+  published_date: '2026-03-31T12:00:00.000Z',
+  featured_image_path: 'attachments/1-800x600.png',
+  sites: ['ce7bd94f-e9b0-4f94-935a-717620a56e3f'],
+  categories: [
+    '64ab9b5a-c908-427b-b23a-4545b5b06f08',
+    'ef87ec89-d3fc-4071-8474-e62d254b2b7c',
+  ],
+  translations: [
+    {
+      languages_code: 'en',
+      title: 'Simple article (EN)',
+      slug: 'simple-article-en', // ignored if read-only in Directus
+      short_description: '<p>Short teaser in English.</p>',
+    },
+    {
+      languages_code: 'hy',
+      title: 'Պարզ հոդված 1 (HY)',
+      slug: 'simple-article-hy',
+      short_description: '<p>Կարճ նկարագրություն հայերեն։</p>',
+    },
+  ],
+  content_blocks: [
+    {
+      type: 'block_title',
+      data: { font_size: 'h3', column_size: '1/1' },
+      translations: [
+        { languages_code: 'en', title: 'Section heading (EN)' },
+        { languages_code: 'hy', title: 'Բաժնի վերնագիր (HY)' },
+      ],
+    },
+    {
+      type: 'block_richtext',
+      data: { font_size: 'base', column_size: '1/1' },
+      translations: [
+        { languages_code: 'en', content: '<p>Main body <strong>rich text</strong> in English.</p>' },
+        { languages_code: 'hy', content: '<p>Հիմնական տեքստը հայերեն։</p>' },
+      ],
+    },
+    {
+      type: 'block_alert',
+      data: { variant: 'info' },
+      translations: [
+        { languages_code: 'en', title: 'Note (EN)', content: '<p>Alert body in English.</p>' },
+        { languages_code: 'hy', title: 'Նշում (HY)', content: '<p>Զգուշացման տեքստը հայերեն։</p>' },
+      ],
+    },
+    {
+      type: 'block_image',
+      data: { image_size: '1/1', alignment: 'left' },
+      translations: [
+        { languages_code: 'en', image_path: 'attachments/1-800x600.png', image_alt_text: 'Illustration (EN)' },
+        { languages_code: 'hy', image_path: 'attachments/1-800x600.png', image_alt_text: 'Պատկեր (HY)' },
+      ],
+    },
+    {
+      type: 'block_video',
+      data: { type: 'url', video_size: '1/1' },
+      translations: [
+        { languages_code: 'en', video_url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+        { languages_code: 'hy', video_url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+      ],
+    },
+    {
+      type: 'block_gallery',
+      upload_files_paths: ['attachments/1-800x600.png', 'attachments/3-800x600.png'],
+      gallery_items: [
+        {
+          order: 1,
+          image_path: 'attachments/1-800x600.png',
+          translations: [
+            { languages_code: 'en', image_alt_text: 'Gallery slide 1 (EN)' },
+            { languages_code: 'hy', image_alt_text: 'Պատկերասրահ 1 (HY)' },
+          ],
+        },
+        {
+          order: 2,
+          image_path: 'attachments/3-800x600.png',
+          translations: [
+            { languages_code: 'en', image_alt_text: 'Gallery slide 2 (EN)' },
+            { languages_code: 'hy', image_alt_text: 'Պատկերասրահ 2 (HY)' },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'block_accordions',
+      data: { column_size: '1/1' },
+      accordions: [
+        {
+          translations: [
+            { languages_code: 'en', title: 'First panel (EN)', content: '<p>Accordion body in English.</p>' },
+            { languages_code: 'hy', title: 'Առաջին վահանակ (HY)', content: '<p>Ակորդեոնի բովանդակություն հայերեն։</p>' },
+          ],
+        },
+        {
+          translations: [
+            { languages_code: 'en', title: 'Second panel (EN)', content: '<p>More details here.</p>' },
+            { languages_code: 'hy', title: 'Երկրորդ վահանակ (HY)', content: '<p>Լրացուցիչ տեղեկություններ։</p>' },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'block_embed',
+      data: {
+        mode: 'code',
+        code: '<iframe title="Sample chart embed" width="600" height="400" src="https://www.gapminder.org/tools/#$chart-type:bubbles" style="border:0" loading="lazy"></iframe>',
+      },
+    },
+  ],
+}
+```
+
+### Demo extras (`layout: 'advanced'`)
+
+Same blocks as basic, plus (from `import-article-advanced.js`):
+
+```js
+{
+  content_type: '77b0bfab-f7de-40f5-b1ee-eab71a2f8597', // Blog
+  layout: 'advanced',
+  sites: ['ce7bd94f-e9b0-4f94-935a-717620a56e3f'],
+  attachment_paths: ['files/article_p.docx', 'files/article_e.xlsx'],
+  info_card_type_upsert: {
+    match_translation: { languages_code: 'en', title: 'newmoon_import_article_callout' },
+    type_translations: [
+      { languages_code: 'en', title: 'newmoon_import_article_callout' },
+      { languages_code: 'hy', title: 'Տեղեկատու' },
+    ],
+  },
+  info_cards: [
+    {
+      sort: 1,
+      translations: [
+        { languages_code: 'en', content: '<p><strong>Info card</strong> — short callout in English.</p>' },
+        { languages_code: 'hy', content: '<p><strong>Տեղեկատու քարտ</strong> — կարճ տեքստ հայերեն։</p>' },
+      ],
+    },
+  ],
+  // …translations + content_blocks as in basic…
+}
+```
+
+### Field reference
 
 | Field                   | Required | Description                                                                                                                                                                                                                                         |
 | ----------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

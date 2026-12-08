@@ -21,7 +21,7 @@ In short: this project is a **Load** toolkit and reference; **Extract** and **Tr
 
 ### Example: ETL with `importArticle`
 
-Below, **extract** and **transform** are sketched as plain functions; **load** is `importArticle` from this repo. Adjust paths, UUIDs, and fields to match your Directus project (see `example-articles/README.md` for the full article payload).
+Below, **extract** and **transform** are sketched as plain functions; **load** is `importArticle` from this repo. The payload shape matches `example-articles/import-article-basic.js`. Adjust UUIDs, paths, and text to your Directus project (full field reference: [example-articles/README.md](./example-articles/README.md)).
 
 ```javascript
 // Run from repo root with Node 18+ (same ESM setup as this project).
@@ -36,42 +36,114 @@ async function extract() {
   return JSON.parse(json); // e.g. [{ title, slug, bodyHtml, ... }, ...]
 }
 
-// --- Transform: your mapping into the importer’s payload shape ---
+// --- Transform: map into the importer’s payload shape (basic layout) ---
 function transform(row) {
   return {
     content_type: 'YOUR_ARTICLES_CONTENT_TYPE_UUID',
     status: 'published',
     layout: 'basic',
-    sites: ['YOUR_SITE_UUID'],
+    date_created: row.dateCreated, // optional; applied in a follow-up update
+    published_date: row.publishDate, // maps to Directus publish_date
     featured_image_path: row.coverImagePath, // optional; path relative to cwd
+    sites: ['YOUR_SITE_UUID'], // required when articles_sites exists
+    categories: ['YOUR_CATEGORY_UUID'], // optional
     translations: [
       {
         languages_code: 'en',
-        title: row.title,
-        slug: row.slug,
-        short_description: `<p>${row.teaser}</p>`,
+        title: row.titleEn,
+        slug: row.slugEn, // ignored on write if slug is read-only in Directus
+        short_description: `<p>${row.teaserEn}</p>`,
+      },
+      {
+        languages_code: 'hy',
+        title: row.titleHy,
+        slug: row.slugHy,
+        short_description: `<p>${row.teaserHy}</p>`,
       },
     ],
     content_blocks: [
       {
+        type: 'block_title',
+        data: { font_size: 'h3', column_size: '1/1' },
+        translations: [
+          { languages_code: 'en', title: row.sectionTitleEn },
+          { languages_code: 'hy', title: row.sectionTitleHy },
+        ],
+      },
+      {
         type: 'block_richtext',
         data: { font_size: 'base', column_size: '1/1' },
         translations: [
-          { languages_code: 'en', content: row.bodyHtml },
+          { languages_code: 'en', content: row.bodyHtmlEn },
+          { languages_code: 'hy', content: row.bodyHtmlHy },
         ],
+      },
+      {
+        type: 'block_alert',
+        data: { variant: 'info' },
+        translations: [
+          { languages_code: 'en', title: 'Note (EN)', content: row.alertHtmlEn },
+          { languages_code: 'hy', title: 'Նշում (HY)', content: row.alertHtmlHy },
+        ],
+      },
+      {
+        type: 'block_image',
+        data: { image_size: '1/1', alignment: 'left' },
+        translations: [
+          {
+            languages_code: 'en',
+            image_path: row.imagePath,
+            image_alt_text: row.imageAltEn,
+          },
+          {
+            languages_code: 'hy',
+            image_path: row.imagePath,
+            image_alt_text: row.imageAltHy,
+          },
+        ],
+      },
+      {
+        type: 'block_video',
+        data: { type: 'url', video_size: '1/1' },
+        // NewMoon requires video_url on translations (at least one language)
+        translations: [
+          { languages_code: 'en', video_url: row.videoUrl },
+          { languages_code: 'hy', video_url: row.videoUrl },
+        ],
+      },
+      {
+        type: 'block_gallery',
+        upload_files_paths: row.galleryUploadPaths,
+        gallery_items: (row.galleryItems ?? []).map((item, i) => ({
+          order: i + 1,
+          image_path: item.path,
+          translations: [
+            { languages_code: 'en', image_alt_text: item.altEn },
+            { languages_code: 'hy', image_alt_text: item.altHy },
+          ],
+        })),
+      },
+      {
+        type: 'block_accordions',
+        data: { column_size: '1/1' },
+        accordions: row.accordions ?? [],
+      },
+      {
+        type: 'block_embed',
+        data: { mode: 'code', code: row.embedHtml },
       },
     ],
   };
 }
 
 // --- Load: provided by this repository ---
-const rows = await extract(); //EXTRACT
+const rows = await extract(); // EXTRACT
 const imported = [];
 const importLogsDir = path.resolve(process.cwd(), 'example-articles/import-logs');
 
 for (const row of rows) {
-  const payload = transform(row); //TRANSFORM
-  const result = await importArticle(payload); //LOAD 
+  const payload = transform(row); // TRANSFORM
+  const result = await importArticle(payload); // LOAD
   imported.push(result);
   console.log('Created article', result.id);
 }
@@ -79,6 +151,8 @@ for (const row of rows) {
 const logPath = await writeImportLog(importLogsDir, 'articles.imported', imported);
 console.log('Snapshot for remove.articles.js:', logPath);
 ```
+
+Runnable copy of this payload: `example-articles/import-article-basic.js`. For attachments (Word/Excel/PDF/ZIP) use `layout: 'advanced'` — see `example-articles/import-article-advanced.js`.
 
 ## Requirements
 
@@ -114,10 +188,10 @@ DIRECTUS_IMPORTER_TOKEN=your_static_token_here
   - `import-article-advanced.js` — advanced layout (attachments, info cards) demo
   - `lib/helpers.js` — `importArticle(payload)`
   - `remove.articles.js` — delete articles from a snapshot file
+  - `attachments/` — sample images for demos
+  - `files/` — sample document attachments (e.g. `.docx`, `.xlsx`) for advanced demo
   - `README.md` — payload shapes, blocks, env, usage
 - `utils/` — `write-log.js` (`writeImportLog`), `timestamp.js` (log filename timestamps)
-
-
 
 ## Importer Scripts
 
@@ -127,12 +201,44 @@ Creates articles with translations, featured image upload, site links, advanced 
 
 - **Docs:** [example-articles/README.md](./example-articles/README.md)
 
+#### Run demos (from repo root)
+
+```bash
+node example-articles/import-article-basic.js
+node example-articles/import-article-advanced.js
+```
+
+Replace demo UUIDs (`content_type`, `sites`, `categories`) with ids from **your** Directus instance before running.
+
+#### Uploads
+
+Supported local file extensions:
+
+- **Images:** `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.svg`, `.avif`
+- **Documents / archives:** `.pdf`, `.doc`, `.docx`, `.xls`, `.xlsx`, `.zip`
+
+#### Advanced attachments (`layout: 'advanced'`)
+
+Use `attachment_paths` or `attachments` to upload files into `file_attachments`.
+
+NewMoon stores a downloadable file **per language** on `file_attachments_translations`. The importer sets both `file_name` and `file` (Directus file id) for each locale. If NewMoon auto-creates empty translation rows on create, those rows are **updated** (so `file` is set) instead of duplicated.
+
+```js
+layout: 'advanced',
+attachment_paths: ['files/article_p.docx', 'files/article_e.xlsx'],
+```
+
+#### `block_video`
+
+NewMoon validates a video URL on create via translations. Put `video_url` on `translations[]` (at least one language), not only on `data`. Nested translations are sent on create. Legacy `data.video_url` is still accepted and copied to `en` / `hy` when `translations` is omitted.
+
 ## Notes
 
 - `import-logs/` outputs are typically ignored by git.
 - `date_created` in Directus is set on create; the article importer can apply a custom value in a follow-up update—see `example-articles/README.md`.
+- After import, revoke or rotate `DIRECTUS_IMPORTER_TOKEN` (see Setup above).
 
 ---
 
-[^directus]: Directus is a backend CMS of NewMoon project: [https://directus.io/docs/](https://directus.io/docs/) 
+[^directus]: Directus is a backend CMS of NewMoon project: [https://directus.io/docs/](https://directus.io/docs/)
 
